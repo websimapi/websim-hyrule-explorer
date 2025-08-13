@@ -7,6 +7,8 @@ export class MobileControls {
         
         this.movementInput = { x: 0, z: 0 };
         this.cameraInput = { x: 0, y: 0 };
+        // Boost camera look speed on mobile; higher = faster turning
+        this.cameraSensitivity = 2.8;
         
         if (this.isMobile) {
             this.setupMobileControls();
@@ -46,11 +48,14 @@ export class MobileControls {
         });
         
         this.cameraJoystick.on('move', (evt, data) => {
+            // Keep raw unit vector scaled by force; apply sensitivity in update for smoother control
             const force = Math.min(data.force, 1);
             const angle = data.angle.radian;
-            
-            this.cameraInput.x = Math.cos(angle) * force * 2;
-            this.cameraInput.y = Math.sin(angle) * force * 2;
+
+            // Non-linear ramp for precision near center but faster at edges
+            const gain = Math.pow(force, 0.8); // slight boost while keeping fine control
+            this.cameraInput.x = Math.cos(angle) * gain;
+            this.cameraInput.y = Math.sin(angle) * gain;
         });
         
         this.cameraJoystick.on('end', () => {
@@ -81,9 +86,11 @@ export class MobileControls {
             this.player.setMovementDirection(0, 0);
         }
         
-        // Apply camera input
-        if (Math.abs(this.cameraInput.x) > 0.1 || Math.abs(this.cameraInput.y) > 0.1) {
-            this.player.setCameraRotation(this.cameraInput.x * deltaTime * 60, this.cameraInput.y * deltaTime * 60);
+        // Apply camera input (boosted sensitivity and a higher scaling to feel snappier)
+        if (Math.abs(this.cameraInput.x) > 0.05 || Math.abs(this.cameraInput.y) > 0.05) {
+            // Scale with frame rate normalization and sensitivity
+            const scale = this.cameraSensitivity * deltaTime * 120; // previously ~60; now ~2x base plus sensitivity
+            this.player.setCameraRotation(this.cameraInput.x * scale, this.cameraInput.y * scale);
         }
     }
 }

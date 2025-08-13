@@ -1,0 +1,262 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Arial', sans-serif;
+    background: #000;
+    overflow: hidden;
+    touch-action: none;
+}
+
+#gameContainer {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+}
+
+#gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+#ui {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+}
+
+#healthBar {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    width: 200px;
+    height: 20px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 2px solid #8B4513;
+    border-radius: 10px;
+    pointer-events: auto;
+}
+
+#healthFill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #228B22, #32CD32);
+    border-radius: 8px;
+    transition: width 0.3s ease;
+}
+
+#miniMap {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 150px;
+    height: 150px;
+    background: rgba(0, 0, 0, 0.7);
+    border: 3px solid #DAA520;
+    border-radius: 10px;
+    pointer-events: auto;
+}
+
+#interactPrompt {
+    position: absolute;
+    bottom: 50%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.8);
+    color: #DAA520;
+    padding: 10px 20px;
+    border-radius: 5px;
+    font-weight: bold;
+    animation: pulse 2s infinite;
+}
+
+#interactPrompt.hidden {
+    display: none;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+#mobileControls {
+    display: none;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+#movementJoystick, #cameraJoystick {
+    position: absolute;
+    width: 100px;
+    height: 100px;
+    pointer-events: auto;
+}
+
+#movementJoystick {
+    bottom: 50px;
+    left: 50px;
+}
+
+#cameraJoystick {
+    bottom: 50px;
+    right: 50px;
+}
+
+#interactButton, #jumpButton {
+    position: absolute;
+    width: 60px;
+    height: 60px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(218, 165, 32, 0.8);
+    color: white;
+    font-size: 24px;
+    pointer-events: auto;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+}
+
+#interactButton {
+    bottom: 130px;
+    right: 130px;
+}
+
+#jumpButton {
+    bottom: 200px;
+    right: 70px;
+}
+
+#inventory {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 400px;
+    max-width: 80vw;
+    background: rgba(0, 0, 0, 0.9);
+    border: 3px solid #DAA520;
+    border-radius: 10px;
+    padding: 20px;
+    color: white;
+    pointer-events: auto;
+}
+
+#inventory.hidden {
+    display: none;
+}
+
+#inventoryGrid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.inventory-slot {
+    width: 60px;
+    height: 60px;
+    background: rgba(139, 69, 19, 0.3);
+    border: 2px solid #8B4513;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+}
+
+#loadingScreen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #0F4C3A, #1B5E47);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+    color: #DAA520;
+    font-size: 18px;
+}
+
+#loadingBar {
+    width: 300px;
+    height: 20px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 2px solid #DAA520;
+    border-radius: 10px;
+    margin-bottom: 20px;
+    overflow: hidden;
+}
+
+#loadingProgress {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #DAA520, #FFD700);
+    transition: width 0.3s ease;
+}
+
+@media (max-width: 768px) {
+    #mobileControls {
+        display: block;
+    }
+    
+    #healthBar {
+        width: 120px;
+        height: 15px;
+        top: 10px;
+        left: 10px;
+    }
+    
+    #miniMap {
+        width: 80px;
+        height: 80px;
+        top: 10px;
+        right: 10px;
+    }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+    #movementJoystick {
+        bottom: 20px;
+        left: 20px;
+        width: 80px;
+        height: 80px;
+    }
+    
+    #cameraJoystick {
+        bottom: 20px;
+        right: 20px;
+        width: 80px;
+        height: 80px;
+    }
+    
+    #interactButton, #jumpButton {
+        width: 45px;
+        height: 45px;
+        font-size: 18px;
+    }
+    
+    #interactButton {
+        bottom: 80px;
+        right: 80px;
+    }
+    
+    #jumpButton {
+        bottom: 130px;
+        right: 30px;
+    }
+}
+

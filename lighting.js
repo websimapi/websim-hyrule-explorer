@@ -8,7 +8,8 @@ export class LightingSystem {
         this.timeOfDay = 12; // Start at noon
         this.dayDuration = 120; // 2 minutes per day
         this.lastEnvUpdate = -Infinity;
-        this.envUpdateInterval = 0.25; // update environment every quarter "hour"
+        // Reduce frequency to avoid flashing/stutter on some devices
+        this.envUpdateInterval = 1; // update environment every 1 in-game hour
         this.pmremGen = new THREE.PMREMGenerator(this.renderer);
         
         this.createLights();
@@ -39,7 +40,9 @@ export class LightingSystem {
         this.directionalLight.shadow.camera.right = 50;
         this.directionalLight.shadow.camera.top = 50;
         this.directionalLight.shadow.camera.bottom = -50;
-        this.directionalLight.shadow.bias = -0.0001;
+        // Tweak to reduce shadow acne/flicker on terrain
+        this.directionalLight.shadow.bias = -0.0005;
+        this.directionalLight.shadow.normalBias = 0.02;
         
         this.scene.add(this.directionalLight);
         
@@ -76,10 +79,12 @@ export class LightingSystem {
             
             // Create a visual representation
             const sphereGeometry = new THREE.SphereGeometry(0.2, 8, 8);
-            const sphereMaterial = new THREE.MeshBasicMaterial({ 
+            const sphereMaterial = new THREE.MeshBasicMaterial({
                 color: 0x87CEEB,
                 transparent: true,
-                opacity: 0.7
+                opacity: 0.6,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
             });
             const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
             sphere.position.copy(light.position);
@@ -167,7 +172,7 @@ export class LightingSystem {
             const sun = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
             this.sky.material.uniforms['sunPosition'].value.copy(sun);
             
-            // Refresh environment map occasionally (costly)
+            // Refresh environment map less frequently to avoid flashing on some GPUs
             if (forceEnvUpdate || Math.abs(hour - this.lastEnvUpdate) >= this.envUpdateInterval) {
                 const renderTarget = this.pmremGen.fromScene(this.sky);
                 this.scene.environment = renderTarget.texture;

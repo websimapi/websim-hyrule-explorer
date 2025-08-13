@@ -46,7 +46,7 @@ class Game {
         
         // Initialize world
         this.updateLoadingProgress(35, "Generating world...");
-        this.world = new World(this.scene);
+        this.world = new World(this.scene, this.renderer);
         await this.world.generate();
         
         // Initialize player

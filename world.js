@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
 
 export class World {
-    constructor(scene) {
+    constructor(scene, renderer) {
         this.scene = scene;
+        this.renderer = renderer;
         this.interactables = [];
         this.loadingManager = new THREE.LoadingManager();
         this.textureLoader = new THREE.TextureLoader(this.loadingManager);
@@ -41,16 +42,25 @@ export class World {
         this.textures = {};
         this.textures.grass = this.textureLoader.load('grass_texture.png', (tex) => {
             tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-            tex.repeat.set(48, 48);
+            tex.repeat.set(96, 96);
             tex.colorSpace = THREE.SRGBColorSpace;
+            if (this.renderer) {
+                tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy?.() || 8;
+            }
         });
         this.textures.wood = this.textureLoader.load('wood_texture.png', (tex) => {
             tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
             tex.colorSpace = THREE.SRGBColorSpace;
+            if (this.renderer) {
+                tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy?.() || 8;
+            }
         });
         this.textures.stone = this.textureLoader.load('stone_texture.png', (tex) => {
             tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
             tex.colorSpace = THREE.SRGBColorSpace;
+            if (this.renderer) {
+                tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy?.() || 8;
+            }
         });
     }
 
@@ -108,12 +118,34 @@ export class World {
         pos.needsUpdate = true;
         groundGeometry.computeVertexNormals();
 
+        // Vertex colors for subtle terrain variation and slope darkening
+        const colors = new Float32Array(pos.count * 3);
+        const normal = groundGeometry.attributes.normal;
+        for (let i = 0; i < pos.count; i++) {
+            const y = pos.getY(i);
+            const nY = normal.getY(i); // slope: 1 = flat up, 0 = vertical
+            // Height factor mapped to 0..1 within plausible range
+            const hNorm = THREE.MathUtils.smoothstep((y + this.heightScale) / (this.heightScale * 2), 0, 1);
+            // Base green with slight height tint
+            let r = 0.27 + hNorm * 0.04;
+            let g = 0.45 + hNorm * 0.08;
+            let b = 0.25 + hNorm * 0.03;
+            // Darken by slope (steeper -> darker, hint of stone)
+            const slope = 1.0 - THREE.MathUtils.clamp(nY, 0, 1);
+            const darken = 1.0 - slope * 0.35;
+            r *= darken; g *= darken; b *= darken;
+            colors[i * 3 + 0] = r;
+            colors[i * 3 + 1] = g;
+            colors[i * 3 + 2] = b;
+        }
+        groundGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
         const groundMaterial = new THREE.MeshStandardMaterial({
-            color: 0x7ab36b,
+            color: 0xffffff,
             map: this.textures.grass,
-            roughness: 1.0,
-            metalness: 0.0,
-            side: THREE.DoubleSide // ensure raycast hits regardless of facing
+            vertexColors: true,
+            roughness: 0.95,
+            metalness: 0.0
         });
 
         const ground = new THREE.Mesh(groundGeometry, groundMaterial);
@@ -220,20 +252,21 @@ export class World {
         const waterLevel = this.sampleHeight(this.pondCenter.x, this.pondCenter.y) - this.pondDepth + 1.0;
 
         const waterGeometry = new THREE.CircleGeometry(this.pondRadius - 0.5, 64);
-        const waterMaterial = new THREE.MeshPhysicalMaterial({
-            color: 0x4169E1,
+        // Use a simpler transparent material to avoid mobile/transmission flicker and sorting pops
+        const waterMaterial = new THREE.MeshStandardMaterial({
+            color: 0x3a78ff,
             transparent: true,
-            opacity: 0.75,
-            roughness: 0.2,
-            transmission: 0.65,
-            thickness: 0.2,
-            metalness: 0.0
+            opacity: 0.6,
+            roughness: 0.35,
+            metalness: 0.0,
+            depthWrite: false
         });
 
         const water = new THREE.Mesh(waterGeometry, waterMaterial);
         water.rotation.x = -Math.PI / 2;
         water.position.set(this.pondCenter.x, waterLevel, this.pondCenter.y);
         water.receiveShadow = false;
+        water.renderOrder = 1; // render after terrain to reduce z-sorting artifacts
         this.scene.add(water);
         this.water = water;
         this.waterBaseY = waterLevel;

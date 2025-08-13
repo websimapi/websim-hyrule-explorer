@@ -25,7 +25,6 @@ class Game {
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.1;
-        this.renderer.physicallyCorrectLights = true;
         
         // Setup scene
         this.scene.fog = new THREE.Fog(0x87CEEB, 50, 220);

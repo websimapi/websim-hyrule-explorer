@@ -1,20 +1,18 @@
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
 
 export class LightingSystem {
     constructor(scene) {
         this.scene = scene;
         this.timeOfDay = 12; // Start at noon
         this.dayDuration = 120; // 2 minutes per day
-        this.sun = new THREE.Vector3();
-
+        
         this.createLights();
     }
     
     createLights() {
-        // Use HemisphereLight for more natural ambient
-        this.hemiLight = new THREE.HemisphereLight(0xb1e1ff, 0x1b3a1a, 0.35);
-        this.scene.add(this.hemiLight);
+        // Ambient light
+        this.ambientLight = new THREE.AmbientLight(0x404040, 0.3);
+        this.scene.add(this.ambientLight);
         
         // Directional light (sun)
         this.directionalLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -30,22 +28,12 @@ export class LightingSystem {
         this.directionalLight.shadow.camera.right = 50;
         this.directionalLight.shadow.camera.top = 50;
         this.directionalLight.shadow.camera.bottom = -50;
-        this.directionalLight.shadow.bias = -0.00015;
-        this.directionalLight.shadow.normalBias = 0.02;
+        this.directionalLight.shadow.bias = -0.0001;
         
         this.scene.add(this.directionalLight);
         
         // Point lights for atmospheric effect
         this.createAtmosphericLights();
-        
-        // Procedural Sky
-        this.sky = new Sky();
-        this.sky.scale.setScalar(450000);
-        this.scene.add(this.sky);
-        this.sky.material.uniforms['turbidity'].value = 10;
-        this.sky.material.uniforms['rayleigh'].value = 1.5;
-        this.sky.material.uniforms['mieCoefficient'].value = 0.005;
-        this.sky.material.uniforms['mieDirectionalG'].value = 0.7;
         
         // Initial setup
         this.updateLighting();
@@ -101,38 +89,36 @@ export class LightingSystem {
             sunHeight * 50 + 10,
             0
         );
-        // Update sky sun position
-        this.sun.setFromSphericalCoords(1, Math.acos(Math.max(-1, Math.min(1, sunHeight))), sunAngle);
-        this.sky.material.uniforms['sunPosition'].value.copy(this.sun);
         
         // Update light intensity and color based on time
-        let intensity, color, hemiSky, hemiGround, fogColor;
+        let intensity, color, ambientIntensity, ambientColor;
         
         if (hour >= 6 && hour <= 18) {
             // Daytime
             const dayProgress = (hour - 6) / 12;
             intensity = 0.8 + 0.4 * Math.sin(dayProgress * Math.PI);
-            color = new THREE.Color().setHSL(0.12, 0.25, 0.95);
-            hemiSky = new THREE.Color(0xb1e1ff);
-            hemiGround = new THREE.Color(0x1b3a1a);
-            fogColor = new THREE.Color(0x87CEEB);
+            color = new THREE.Color().setHSL(0.1, 0.1, 1);
+            ambientIntensity = 0.3 + 0.2 * Math.sin(dayProgress * Math.PI);
+            ambientColor = new THREE.Color(0x87CEEB);
         } else {
             // Nighttime
-            intensity = 0.12;
-            color = new THREE.Color(0x9bb0ff);
-            hemiSky = new THREE.Color(0x0b1d3a);
-            hemiGround = new THREE.Color(0x0a1a0f);
-            fogColor = new THREE.Color(0x0b1d3a);
+            intensity = 0.1;
+            color = new THREE.Color(0x4169E1);
+            ambientIntensity = 0.1;
+            ambientColor = new THREE.Color(0x191970);
         }
         
         this.directionalLight.intensity = intensity;
         this.directionalLight.color = color;
-        this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, hour >= 6 && hour <= 18 ? 0.5 : 0.2, 0.1);
-        this.hemiLight.color.copy(hemiSky);
-        this.hemiLight.groundColor.copy(hemiGround);
+        this.ambientLight.intensity = ambientIntensity;
+        this.ambientLight.color = ambientColor;
         
         // Update fog
-        this.scene.fog.color.lerp(fogColor, 0.2);
+        if (hour >= 6 && hour <= 18) {
+            this.scene.fog.color.setHex(0x87CEEB);
+        } else {
+            this.scene.fog.color.setHex(0x191970);
+        }
     }
     
     animateMysticalLights(deltaTime) {
@@ -151,3 +137,4 @@ export class LightingSystem {
         });
     }
 }
+

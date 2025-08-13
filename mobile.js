@@ -54,7 +54,8 @@ export class MobileControls {
             // Slightly stronger non-linear ramp for faster edge turns
             const gain = Math.pow(force, 0.75);
             this.cameraInput.x = Math.cos(angle) * gain;
-            this.cameraInput.y = Math.sin(angle) * gain;
+            // Invert Y so pushing up looks up (fix inverted vertical look)
+            this.cameraInput.y = -Math.sin(angle) * gain;
         });
         
         this.cameraJoystick.on('end', () => {

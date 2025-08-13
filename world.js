@@ -104,10 +104,12 @@ export class World {
     }
 
     createTerrain() {
-        // Create ground plane (XZ) with displacement from height function
+        // Build geometry in world space XZ from the start so our height sampling uses x,z correctly.
         const groundGeometry = new THREE.PlaneGeometry(this.size, this.size, this.segments, this.segments);
+        // Rotate the geometry itself so its grid lies on the XZ plane (up is +Y)
+        groundGeometry.rotateX(-Math.PI / 2);
 
-        // Displace vertices
+        // Displace vertices based on our height function using the geometry's actual x,z
         const pos = groundGeometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
             const x = pos.getX(i);
@@ -118,39 +120,46 @@ export class World {
         pos.needsUpdate = true;
         groundGeometry.computeVertexNormals();
 
-        // Vertex colors for subtle terrain variation and slope darkening
+        // Optional vertex color variation for subtle grass tone changes
         const colors = new Float32Array(pos.count * 3);
         const normal = groundGeometry.attributes.normal;
         for (let i = 0; i < pos.count; i++) {
             const y = pos.getY(i);
-            const nY = normal.getY(i); // slope: 1 = flat up, 0 = vertical
+            const nY = THREE.MathUtils.clamp(normal.getY(i), 0, 1);
+            // Height-based tint with a touch of slope darkening, kept gentle for visibility
             const hNorm = THREE.MathUtils.smoothstep((y + this.heightScale) / (this.heightScale * 2), 0, 1);
-            let r = 0.27 + hNorm * 0.04;
-            let g = 0.50 + hNorm * 0.10; // brighten greens a bit for visibility
-            let b = 0.28 + hNorm * 0.04;
-            const slope = 1.0 - THREE.MathUtils.clamp(nY, 0, 1);
-            const darken = 1.0 - slope * 0.25; // less darkening to keep terrain visible
-            r *= darken; g *= darken; b *= darken;
+            let r = 0.28 + hNorm * 0.05;
+            let g = 0.55 + hNorm * 0.12;
+            let b = 0.30 + hNorm * 0.05;
+            const slopeDarken = 1.0 - (1.0 - nY) * 0.15;
+            r *= slopeDarken; g *= slopeDarken; b *= slopeDarken;
             colors[i * 3 + 0] = r;
             colors[i * 3 + 1] = g;
             colors[i * 3 + 2] = b;
         }
         groundGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
+        // Ensure grass texture tiles at a sensible density relative to world size
+        if (this.textures.grass) {
+            const tilesPerUnit = 0.25; // 1 tile every 4 world units
+            const repeats = this.size * tilesPerUnit;
+            this.textures.grass.wrapS = this.textures.grass.wrapT = THREE.RepeatWrapping;
+            this.textures.grass.repeat.set(repeats, repeats);
+        }
+
         const groundMaterial = new THREE.MeshStandardMaterial({
             color: 0xffffff,
-            map: this.textures.grass,
+            map: this.textures.grass || null,
             vertexColors: true,
             roughness: 0.9,
             metalness: 0.0
         });
 
         const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-        ground.rotation.x = -Math.PI / 2;
         ground.receiveShadow = true;
         ground.userData.isGround = true;
         ground.userData.isCollider = true;
-        ground.frustumCulled = false; // avoid accidental culling on some devices
+        ground.frustumCulled = false; // avoid accidental culling on low-precision devices
         this.scene.add(ground);
         this.ground = ground;
     }

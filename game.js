@@ -24,10 +24,10 @@ class Game {
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.2;
+        this.renderer.toneMappingExposure = 1.1;
         
         // Setup scene
-        this.scene.fog = new THREE.Fog(0x87CEEB, 50, 200);
+        this.scene.fog = new THREE.Fog(0x87CEEB, 50, 220);
         
         // Initialize systems
         await this.loadGame();
@@ -44,14 +44,14 @@ class Game {
         this.lightingSystem = new LightingSystem(this.scene);
         
         // Initialize world
-        this.updateLoadingProgress(30, "Generating world...");
+        this.updateLoadingProgress(35, "Generating world...");
         this.world = new World(this.scene);
         await this.world.generate();
         
         // Initialize player
-        this.updateLoadingProgress(60, "Creating player...");
+        this.updateLoadingProgress(65, "Creating player...");
         this.player = new Player(this.scene, this.camera);
-        this.player.setPosition(0, 2, 0);
+        this.player.setPosition(0, 5, 0);
         
         // Initialize mobile controls
         this.updateLoadingProgress(80, "Setting up controls...");
@@ -89,6 +89,9 @@ class Game {
             if (event.code === 'KeyI') {
                 this.toggleInventory();
             }
+            if (event.code === 'KeyE') {
+                this.tryInteract();
+            }
         });
         
         document.addEventListener('keyup', (event) => {
@@ -102,15 +105,42 @@ class Game {
             this.player.handleMouseMove(event);
         });
         
-        document.addEventListener('click', () => {
-            if (this.isLoading) return;
-            document.body.requestPointerLock();
+        // Only lock pointer when clicking the canvas, and skip on mobile
+        const canvas = this.renderer.domElement;
+        canvas.addEventListener('click', () => {
+            const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            if (this.isLoading || isMobile) return;
+            if (!document.pointerLockElement) {
+                canvas.requestPointerLock();
+            }
         });
     }
     
     toggleInventory() {
         const inventory = document.getElementById('inventory');
         inventory.classList.toggle('hidden');
+    }
+
+    tryInteract() {
+        const nearbyObjects = this.world.getNearbyInteractables(this.player.getPosition());
+        if (nearbyObjects.length === 0) return;
+        const target = nearbyObjects[0];
+        // Simple open chest effect: toggle lid and add an item to inventory
+        if (!target.userData.opened) {
+            target.userData.opened = true;
+            if (target.userData.lid) {
+                target.userData.lid.rotation.z = Math.max(-Math.PI / 2, target.userData.lid.rotation.z - Math.PI / 2);
+            }
+            this.addInventoryItem('💎');
+        }
+    }
+
+    addInventoryItem(symbol) {
+        const grid = document.getElementById('inventoryGrid');
+        const slot = document.createElement('div');
+        slot.className = 'inventory-slot';
+        slot.textContent = symbol;
+        grid.appendChild(slot);
     }
     
     onWindowResize() {
@@ -122,7 +152,7 @@ class Game {
     update() {
         if (this.isLoading) return;
         
-        const deltaTime = this.clock.getDelta();
+        const deltaTime = Math.min(0.05, this.clock.getDelta());
         
         this.player.update(deltaTime);
         this.lightingSystem.update(deltaTime);
@@ -135,7 +165,7 @@ class Game {
     updateUI() {
         // Update health bar
         const healthPercent = (this.player.health / this.player.maxHealth) * 100;
-        document.getElementById('healthFill').style.width = healthPercent + '%';
+        document.getElementById('healthFill').style.width = Math.max(0, Math.min(100, healthPercent)) + '%';
         
         // Check for interactions
         const nearbyObjects = this.world.getNearbyInteractables(this.player.getPosition());
@@ -158,4 +188,3 @@ class Game {
 
 // Start the game
 new Game();
-

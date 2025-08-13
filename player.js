@@ -8,47 +8,57 @@ export class Player {
         this.position = new THREE.Vector3();
         this.velocity = new THREE.Vector3();
         this.direction = new THREE.Vector3();
+        this.mobileDirection = new THREE.Vector2(0, 0);
         
         this.health = 100;
         this.maxHealth = 100;
         
         this.speed = 8;
-        this.jumpSpeed = 10;
+        this.acceleration = 40;
+        this.deceleration = 20;
+        this.jumpSpeed = 9.5;
         this.mouseSensitivity = 0.002;
         
         this.keys = {};
         this.isGrounded = false;
         this.canJump = true;
         
+        // Player collider params
+        this.bodyHeight = 1.8;   // standing height
+        this.bodyRadius = 0.4;   // approx capsule radius
+        this.eyeHeight = 1.6;    // camera offset
+        
         // Camera rotation
         this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
         this.PI_2 = Math.PI / 2;
         
         this.raycaster = new THREE.Raycaster();
+        this.groundCheckOffset = new THREE.Vector3(0, this.bodyHeight * 0.5, 0);
         
         this.createPlayerMesh();
         this.setupCamera();
     }
     
     createPlayerMesh() {
-        // Create a simple player representation (not visible in first person)
-        const geometry = new THREE.CapsuleGeometry(0.5, 1.8);
+        // Simple capsule as a collider proxy (we'll ignore it in raycasts)
+        const geometry = new THREE.CapsuleGeometry(this.bodyRadius, Math.max(0.2, this.bodyHeight - 2 * this.bodyRadius), 4, 8);
         const material = new THREE.MeshLambertMaterial({ color: 0x4CAF50 });
+        material.visible = false; // hide in first person
         this.mesh = new THREE.Mesh(geometry, material);
+        this.mesh.userData.isPlayer = true;
         this.mesh.position.copy(this.position);
         this.mesh.castShadow = true;
         this.scene.add(this.mesh);
     }
     
     setupCamera() {
-        this.camera.position.set(0, 1.8, 0);
+        this.camera.position.set(0, this.eyeHeight, 0);
     }
     
     setPosition(x, y, z) {
         this.position.set(x, y, z);
         this.mesh.position.copy(this.position);
-        this.camera.position.copy(this.position);
-        this.camera.position.y += 1.8;
+        this.camera.position.copy(this.position).add(new THREE.Vector3(0, this.eyeHeight, 0));
     }
     
     getPosition() {
@@ -68,7 +78,7 @@ export class Player {
     }
     
     handleMouseMove(event) {
-        if (document.pointerLockElement === document.body) {
+        if (document.pointerLockElement === this.camera.domElement || document.pointerLockElement === document.body) {
             this.euler.setFromQuaternion(this.camera.quaternion);
             
             this.euler.y -= event.movementX * this.mouseSensitivity;
@@ -92,14 +102,27 @@ export class Player {
     }
     
     checkGrounded() {
-        this.raycaster.set(this.position, new THREE.Vector3(0, -1, 0));
-        const intersects = this.raycaster.intersectObjects(this.scene.children, true);
+        // Cast a ray from above the player's center downward
+        const origin = this.position.clone().add(this.groundCheckOffset);
+        this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
+        this.raycaster.far = this.bodyHeight + 2.0;
         
-        if (intersects.length > 0 && intersects[0].distance < 1.1) {
-            this.isGrounded = true;
-            if (this.velocity.y < 0) {
-                this.velocity.y = 0;
-                this.position.y = intersects[0].point.y + 1;
+        // Intersect against all, but ignore the player mesh
+        const intersects = this.raycaster.intersectObjects(this.scene.children, true)
+            .filter(i => i.object && !i.object.userData.isPlayer);
+        
+        if (intersects.length > 0) {
+            const hit = intersects[0];
+            const groundY = hit.point.y;
+            const desiredY = groundY + this.bodyHeight * 0.5;
+            const distanceToGround = (this.position.y - desiredY);
+            // Consider grounded if our bottom is very close to ground
+            if (distanceToGround < 0.08) {
+                this.isGrounded = true;
+                if (this.velocity.y < 0) this.velocity.y = 0;
+                this.position.y = desiredY;
+            } else {
+                this.isGrounded = false;
             }
         } else {
             this.isGrounded = false;
@@ -108,50 +131,56 @@ export class Player {
     
     update(deltaTime) {
         this.handleMovement(deltaTime);
-        this.checkGrounded();
         this.applyGravity(deltaTime);
+        this.checkGrounded();
         
         // Update positions
-        this.position.add(this.velocity.clone().multiplyScalar(deltaTime));
+        this.position.addScaledVector(this.velocity, deltaTime);
         this.mesh.position.copy(this.position);
         
-        this.camera.position.copy(this.position);
-        this.camera.position.y += 1.8;
+        // Camera follows head
+        const camPos = this.position.clone();
+        camPos.y += this.eyeHeight;
+        this.camera.position.copy(camPos);
         
         // Prevent falling through world
-        if (this.position.y < -10) {
-            this.setPosition(0, 5, 0);
-            this.health -= 10;
+        if (this.position.y < -20) {
+            this.setPosition(0, 8, 0);
+            this.health = Math.max(0, this.health - 10);
         }
     }
     
     handleMovement(deltaTime) {
-        this.direction.set(0, 0, 0);
+        // Keyboard directional input
+        const input = new THREE.Vector3();
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) input.z -= 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) input.z += 1;
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) input.x -= 1;
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) input.x += 1;
         
-        if (this.keys['KeyW'] || this.keys['ArrowUp']) {
-            this.direction.z -= 1;
-        }
-        if (this.keys['KeyS'] || this.keys['ArrowDown']) {
-            this.direction.z += 1;
-        }
-        if (this.keys['KeyA'] || this.keys['ArrowLeft']) {
-            this.direction.x -= 1;
-        }
-        if (this.keys['KeyD'] || this.keys['ArrowRight']) {
-            this.direction.x += 1;
+        // Merge with mobile input (mobileDirection x=right, y=forward)
+        if (this.mobileDirection.lengthSq() > 0.0001) {
+            input.x += this.mobileDirection.x;
+            input.z -= this.mobileDirection.y; // y forward => -z in camera space
         }
         
-        if (this.direction.length() > 0) {
-            this.direction.normalize();
-            this.direction.applyQuaternion(this.camera.quaternion);
-            this.direction.y = 0;
-            this.direction.normalize();
+        if (input.lengthSq() > 0) {
+            input.normalize();
+            // Transform by camera orientation (yaw only)
+            const cameraYaw = new THREE.Euler(0, this.camera.rotation.y, 0, 'YXZ');
+            input.applyEuler(cameraYaw);
+            input.y = 0;
+            input.normalize();
             
-            this.velocity.x = this.direction.x * this.speed;
-            this.velocity.z = this.direction.z * this.speed;
+            // Accelerate towards target velocity
+            const targetVx = input.x * this.speed;
+            const targetVz = input.z * this.speed;
+            this.velocity.x = THREE.MathUtils.damp(this.velocity.x, targetVx, this.acceleration, deltaTime);
+            this.velocity.z = THREE.MathUtils.damp(this.velocity.z, targetVz, this.acceleration, deltaTime);
         } else {
-            this.velocity.x *= 0.8;
-            this.velocity.z *= 0.8;
+            // Decelerate when no input
+            this.velocity.x = THREE.MathUtils.damp(this.velocity.x, 0, this.deceleration, deltaTime);
+            this.velocity.z = THREE.MathUtils.damp(this.velocity.z, 0, this.deceleration, deltaTime);
         }
     }
     
@@ -163,18 +192,18 @@ export class Player {
     
     // Mobile control methods
     setMovementDirection(x, z) {
-        this.direction.set(x, 0, z);
+        // x: right, z: forward (screen space)
+        this.mobileDirection.set(x, z);
     }
     
     setCameraRotation(deltaX, deltaY) {
         this.euler.setFromQuaternion(this.camera.quaternion);
         
-        this.euler.y -= deltaX * this.mouseSensitivity * 2;
-        this.euler.x -= deltaY * this.mouseSensitivity * 2;
+        this.euler.y -= deltaX * this.mouseSensitivity;
+        this.euler.x -= deltaY * this.mouseSensitivity;
         
         this.euler.x = Math.max(-this.PI_2, Math.min(this.PI_2, this.euler.x));
         
         this.camera.quaternion.setFromEuler(this.euler);
     }
 }
-

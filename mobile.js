@@ -22,12 +22,14 @@ export class MobileControls {
             mode: 'static',
             position: { left: '50%', top: '50%' },
             color: 'rgba(218, 165, 32, 0.8)',
-            size: 100
+            size: 100,
+            multitouch: true,          // allow simultaneous control with right stick
+            maxNumberOfNipples: 2
         });
         
         this.movementJoystick.on('move', (evt, data) => {
-            const force = Math.min(data.force, 1);
-            const angle = data.angle.radian;
+            const force = Math.min(data.force ?? 0, 1);
+            const angle = data.angle?.radian ?? 0;
             
             this.movementInput.x = Math.cos(angle) * force;
             this.movementInput.z = -Math.sin(angle) * force;
@@ -44,17 +46,19 @@ export class MobileControls {
             mode: 'static',
             position: { left: '50%', top: '50%' },
             color: 'rgba(218, 165, 32, 0.8)',
-            size: 100
+            size: 100,
+            multitouch: true,          // allow simultaneous control with left stick
+            maxNumberOfNipples: 2
         });
         
         this.cameraJoystick.on('move', (evt, data) => {
-            const force = Math.min(data.force, 1);
-            const angle = data.angle.radian;
+            const force = Math.min(data.force ?? 0, 1);
+            const angle = data.angle?.radian ?? 0;
 
             // Slightly stronger non-linear ramp for faster edge turns
             const gain = Math.pow(force, 0.75);
             this.cameraInput.x = Math.cos(angle) * gain;
-            // Invert Y so pushing up looks up (fix inverted vertical look)
+            // Up should look up (non-inverted)
             this.cameraInput.y = -Math.sin(angle) * gain;
         });
         
@@ -71,19 +75,19 @@ export class MobileControls {
         
         document.getElementById('interactButton').addEventListener('touchstart', (e) => {
             e.preventDefault();
-            // Interaction logic would go here
+            // Interaction logic handled in game for consistency
+            const keyEvent = new KeyboardEvent('keydown', { code: 'KeyE' });
+            document.dispatchEvent(keyEvent);
         });
     }
     
     update(deltaTime) {
         if (!this.isMobile) return;
         
-        // Apply movement input
-        if (Math.abs(this.movementInput.x) > 0.1 || Math.abs(this.movementInput.z) > 0.1) {
-            this.player.setMovementDirection(this.movementInput.x, this.movementInput.z);
-        } else {
-            this.player.setMovementDirection(0, 0);
-        }
+        // Apply movement input every frame (with a small deadzone)
+        const mx = Math.abs(this.movementInput.x) > 0.05 ? this.movementInput.x : 0;
+        const mz = Math.abs(this.movementInput.z) > 0.05 ? this.movementInput.z : 0;
+        this.player.setMovementDirection(mx, mz);
         
         // Apply camera input with higher sensitivity and lower deadzone
         if (Math.abs(this.cameraInput.x) > 0.03 || Math.abs(this.cameraInput.y) > 0.03) {

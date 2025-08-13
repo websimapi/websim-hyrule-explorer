@@ -160,10 +160,15 @@ class Game {
         
         const deltaTime = Math.min(0.05, this.clock.getDelta());
         
+        // Apply mobile inputs BEFORE player update so the latest camera yaw and movement
+        // affect this frame's movement direction. This fixes "left analog while rotating" issues.
+        this.mobileControls.update(deltaTime);
+
+        // Now update player using inputs already applied
         this.player.update(deltaTime);
+
         this.lightingSystem.update(deltaTime);
         this.world.update(deltaTime, this.player.getPosition());
-        this.mobileControls.update(deltaTime);
         
         this.updateUI();
     }

@@ -78,7 +78,7 @@ export class Player {
     }
     
     handleMouseMove(event) {
-        if (document.pointerLockElement === this.camera.domElement || document.pointerLockElement === document.body) {
+        if (document.pointerLockElement) {
             this.euler.setFromQuaternion(this.camera.quaternion);
             
             this.euler.y -= event.movementX * this.mouseSensitivity;
@@ -105,11 +105,13 @@ export class Player {
         // Cast a ray from above the player's center downward
         const origin = this.position.clone().add(this.groundCheckOffset);
         this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
-        this.raycaster.far = this.bodyHeight + 2.0;
+        // Extend far based on vertical speed to reduce tunneling
+        this.raycaster.far = this.bodyHeight + Math.max(2.0, Math.abs(this.velocity.y) * 0.2 + 1.0);
         
-        // Intersect against all, but ignore the player mesh
-        const intersects = this.raycaster.intersectObjects(this.scene.children, true)
-            .filter(i => i.object && !i.object.userData.isPlayer);
+        // Only consider collidable geometry and ignore the player
+        const intersects = this.raycaster
+            .intersectObjects(this.scene.children, true)
+            .filter(i => i.object && !i.object.userData?.isPlayer && i.object.userData?.isCollider);
         
         if (intersects.length > 0) {
             const hit = intersects[0];
@@ -130,13 +132,14 @@ export class Player {
     }
     
     update(deltaTime) {
+        // Horizontal forces
         this.handleMovement(deltaTime);
+        // Gravity first
         this.applyGravity(deltaTime);
-        this.checkGrounded();
-        
-        // Update positions
+        // Integrate velocity
         this.position.addScaledVector(this.velocity, deltaTime);
-        this.mesh.position.copy(this.position);
+        // Resolve ground after integration to avoid sinking/tunneling
+        this.checkGrounded();
         
         // Camera follows head
         const camPos = this.position.clone();
@@ -146,7 +149,7 @@ export class Player {
         // Prevent falling through world
         if (this.position.y < -20) {
             this.setPosition(0, 8, 0);
-            this.health = Math.max(0, this.health - 10);
+            this.health = Math.max(0, Math.min(this.maxHealth, this.health - 10));
         }
     }
     

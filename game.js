@@ -22,13 +22,14 @@ class Game {
         this.lastCamQuat = new THREE.Quaternion();
         this.swordBobTime = 0;
 
-        this.swordBase = { // base resting pose in camera-local space
-            px: 0.42,     // push slightly more to the right hand side
-            py: -0.36,    // a touch lower
-            pz: -1.3,     // push it further into the scene (away from camera)
-            rx: THREE.MathUtils.degToRad(-12),
-            ry: THREE.MathUtils.degToRad(38), // rotate ~30 degrees further to the left
-            rz: THREE.MathUtils.degToRad(-22),
+        // Updated base pose: sword points more inward to the left and is pushed further forward slightly smaller
+        this.swordBase = {
+            px: 0.36,     // a bit closer to the center
+            py: -0.34,    // slightly higher
+            pz: -1.5,     // push further into the scene
+            rx: THREE.MathUtils.degToRad(-14),
+            ry: THREE.MathUtils.degToRad(52), // more inward to the left
+            rz: THREE.MathUtils.degToRad(-26),
         };
         this.swordDrag = { dx: 0, dy: 0, dr: 0, isDragging: false };
         this.swordDragInternal = { lastX: 0, lastY: 0, maxRadius: 120, accumX: 0, accumY: 0, pointerLocked: false };
@@ -213,19 +214,18 @@ class Game {
             // If mouse button is held, accumulate sword drag using relative motion as well
             const leftDown = (event.buttons & 1) === 1;
             if (leftDown) {
-                // Pointer-locked mouse uses movementX/Y; otherwise derive from client deltas
                 const dx = event.movementX ?? 0;
                 const dy = event.movementY ?? 0;
 
-                // Accumulate and clamp to radius
                 this.swordDrag.isDragging = true;
                 this.swordDragInternal.accumX = THREE.MathUtils.clamp(this.swordDragInternal.accumX + dx, -this.swordDragInternal.maxRadius, this.swordDragInternal.maxRadius);
                 this.swordDragInternal.accumY = THREE.MathUtils.clamp(this.swordDragInternal.accumY + dy, -this.swordDragInternal.maxRadius, this.swordDragInternal.maxRadius);
 
-                // Map to offsets
                 const ndx = this.swordDragInternal.accumX;
                 const ndy = this.swordDragInternal.accumY;
-                const dr = THREE.MathUtils.clamp(ndx * 0.08, -18, 18);
+
+                // Make roll feel natural: drag right => clockwise roll on screen (negative Z rotation)
+                const dr = THREE.MathUtils.clamp(-ndx * 0.12, -22, 22);
 
                 this.swordDrag.dx = ndx;
                 this.swordDrag.dy = ndy;
@@ -286,7 +286,9 @@ class Game {
 
                 const ndx = this.swordDragInternal.accumX;
                 const ndy = this.swordDragInternal.accumY;
-                const dr = THREE.MathUtils.clamp(ndx * 0.08, -18, 18);
+
+                // Match desktop behavior for roll
+                const dr = THREE.MathUtils.clamp(-ndx * 0.12, -22, 22);
 
                 this.swordDrag.dx = ndx;
                 this.swordDrag.dy = ndy;
@@ -378,7 +380,7 @@ class Game {
         this.swordBobTime += dt * bobFreq * (0.25 + 0.75 * moveAmt);
 
         const dragFactor = this.swordDrag.isDragging ? 0.2 : 1.0;
-        const bobX = Math.sin(this.swordBobTime) * 0.03 * moveAmt * dragFactor;   // meters
+        const bobX = Math.sin(this.swordBobTime) * 0.03 * moveAmt * dragFactor;
         const bobY = Math.abs(Math.cos(this.swordBobTime * 0.9)) * 0.05 * moveAmt * dragFactor;
         const rotZ = THREE.MathUtils.degToRad(Math.sin(this.swordBobTime * 0.8) * 4 * moveAmt * dragFactor);
 
@@ -398,17 +400,18 @@ class Game {
         const t = performance.now() * 0.001;
         const idleY = this.swordDrag.isDragging ? 0 : Math.sin(t * 1.5) * 0.01;
 
-        // Drag offsets: convert px to meters scale approximation (assume 300px ~ 0.25m)
+        // Drag offsets: positive dx => move right, positive dy (mouse down) => move down.
+        // To make it feel natural, we invert dy so dragging up moves the sword up.
         const pxToM = 0.25 / 300;
-        const tx = this.swordBase.px + bobX + swayX + this.swordDrag.dx * pxToM;
-        const ty = this.swordBase.py + (moveAmt > 0.02 ? bobY : idleY) + swayY + this.swordDrag.dy * pxToM;
-        const tz = this.swordBase.pz; // keep constant distance
+        const tx = this.swordBase.px + bobX + swayX + (this.swordDrag.dx * pxToM);
+        const ty = this.swordBase.py + (moveAmt > 0.02 ? bobY : idleY) + swayY + (-this.swordDrag.dy * pxToM);
+        const tz = this.swordBase.pz;
 
         group.position.set(tx, ty, tz);
 
-        // Compose rotations
+        // Compose rotations; invert dy influence so dragging up pitches the tip upward
         swordRoot.rotation.set(
-            this.swordBase.rx + THREE.MathUtils.degToRad(this.swordDrag.dy * 0.05),
+            this.swordBase.rx + THREE.MathUtils.degToRad(-this.swordDrag.dy * 0.05),
             this.swordBase.ry + THREE.MathUtils.degToRad(this.swordDrag.dx * 0.05),
             this.swordBase.rz + rotZ + swayR + THREE.MathUtils.degToRad(this.swordDrag.dr)
         );

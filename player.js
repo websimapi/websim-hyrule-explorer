@@ -203,30 +203,51 @@ export class Player {
     }
     
     handleMovement(deltaTime) {
-        // Keyboard directional input
-        const input = new THREE.Vector3();
-        if (this.keys['KeyW'] || this.keys['ArrowUp']) input.z -= 1;
-        if (this.keys['KeyS'] || this.keys['ArrowDown']) input.z += 1;
+        // Aggregate input
+        const input = new THREE.Vector2(0, 0); // x: right, y: forward
+
+        // Keyboard input (WASD/Arrows)
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) input.y += 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) input.y -= 1;
         if (this.keys['KeyA'] || this.keys['ArrowLeft']) input.x -= 1;
         if (this.keys['KeyD'] || this.keys['ArrowRight']) input.x += 1;
-        
-        // Merge with mobile input (mobileDirection x=right, y=forward)
-        if (this.mobileDirection.lengthSq() > 0.0001) {
-            input.x += this.mobileDirection.x;
-            input.z += this.mobileDirection.y;
-        }
-        
+
+        // Merge with mobile analog (already in screen space right/forward)
+        input.x += this.mobileDirection.x;
+        input.y += this.mobileDirection.y;
+
+        // Deadzone to prevent drift
+        const deadzone = 0.08;
+        if (Math.abs(input.x) < deadzone) input.x = 0;
+        if (Math.abs(input.y) < deadzone) input.y = 0;
+
         if (input.lengthSq() > 0) {
+            // Normalize input to keep speed consistent diagonally
             input.normalize();
-            // Transform by camera orientation (yaw only)
-            const cameraYaw = new THREE.Euler(0, this.camera.rotation.y, 0, 'YXZ');
-            input.applyEuler(cameraYaw);
-            input.y = 0;
-            input.normalize();
-            
+
+            // Build camera-relative basis on the XZ plane
+            const camForward = new THREE.Vector3();
+            this.camera.getWorldDirection(camForward);
+            camForward.y = 0;
+            if (camForward.lengthSq() < 1e-6) {
+                camForward.set(0, 0, -1); // fallback
+            }
+            camForward.normalize();
+
+            const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+
+            // Desired world-space movement based on current camera orientation
+            const moveDir = new THREE.Vector3()
+                .addScaledVector(camRight, input.x)
+                .addScaledVector(camForward, input.y);
+
+            // Ensure horizontal only and normalize
+            moveDir.y = 0;
+            if (moveDir.lengthSq() > 0) moveDir.normalize();
+
             // Accelerate towards target velocity
-            const targetVx = input.x * this.speed;
-            const targetVz = input.z * this.speed;
+            const targetVx = moveDir.x * this.speed;
+            const targetVz = moveDir.z * this.speed;
             this.velocity.x = THREE.MathUtils.damp(this.velocity.x, targetVx, this.acceleration, deltaTime);
             this.velocity.z = THREE.MathUtils.damp(this.velocity.z, targetVz, this.acceleration, deltaTime);
         } else {

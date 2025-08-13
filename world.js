@@ -40,7 +40,7 @@ export class World {
 
         // Preload textures
         this.textures = {};
-        this.textures.grass = this.textureLoader.load('grass_texture.png', (tex) => {
+        this.textures.grass = this.textureLoader.load('/grass_texture.png', (tex) => {
             tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
             tex.repeat.set(96, 96);
             tex.colorSpace = THREE.SRGBColorSpace;
@@ -48,14 +48,14 @@ export class World {
                 tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy?.() || 8;
             }
         });
-        this.textures.wood = this.textureLoader.load('wood_texture.png', (tex) => {
+        this.textures.wood = this.textureLoader.load('/wood_texture.png', (tex) => {
             tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
             tex.colorSpace = THREE.SRGBColorSpace;
             if (this.renderer) {
                 tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy?.() || 8;
             }
         });
-        this.textures.stone = this.textureLoader.load('stone_texture.png', (tex) => {
+        this.textures.stone = this.textureLoader.load('/stone_texture.png', (tex) => {
             tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
             tex.colorSpace = THREE.SRGBColorSpace;
             if (this.renderer) {
@@ -124,15 +124,12 @@ export class World {
         for (let i = 0; i < pos.count; i++) {
             const y = pos.getY(i);
             const nY = normal.getY(i); // slope: 1 = flat up, 0 = vertical
-            // Height factor mapped to 0..1 within plausible range
             const hNorm = THREE.MathUtils.smoothstep((y + this.heightScale) / (this.heightScale * 2), 0, 1);
-            // Base green with slight height tint
             let r = 0.27 + hNorm * 0.04;
-            let g = 0.45 + hNorm * 0.08;
-            let b = 0.25 + hNorm * 0.03;
-            // Darken by slope (steeper -> darker, hint of stone)
+            let g = 0.50 + hNorm * 0.10; // brighten greens a bit for visibility
+            let b = 0.28 + hNorm * 0.04;
             const slope = 1.0 - THREE.MathUtils.clamp(nY, 0, 1);
-            const darken = 1.0 - slope * 0.35;
+            const darken = 1.0 - slope * 0.25; // less darkening to keep terrain visible
             r *= darken; g *= darken; b *= darken;
             colors[i * 3 + 0] = r;
             colors[i * 3 + 1] = g;
@@ -144,7 +141,7 @@ export class World {
             color: 0xffffff,
             map: this.textures.grass,
             vertexColors: true,
-            roughness: 0.95,
+            roughness: 0.9,
             metalness: 0.0
         });
 
@@ -153,6 +150,7 @@ export class World {
         ground.receiveShadow = true;
         ground.userData.isGround = true;
         ground.userData.isCollider = true;
+        ground.frustumCulled = false; // avoid accidental culling on some devices
         this.scene.add(ground);
         this.ground = ground;
     }

@@ -24,7 +24,7 @@ class Game {
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.1;
+        this.renderer.toneMappingExposure = 1.0; // slightly lower to reduce blown highlights/flicker
         this.renderer.physicallyCorrectLights = true;
         
         // Setup scene

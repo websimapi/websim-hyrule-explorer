@@ -189,6 +189,7 @@ body {
     z-index: 100;
     color: #DAA520;
     font-size: 18px;
+    transition: opacity 0.5s ease;
 }
 
 #loadingBar {
@@ -259,4 +260,3 @@ body {
         right: 30px;
     }
 }
-

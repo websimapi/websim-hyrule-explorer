@@ -8,13 +8,21 @@ export class LightingSystem {
         this.timeOfDay = 12; // Start at noon
         this.dayDuration = 120; // 2 minutes per day
         this.lastEnvUpdate = -Infinity;
-        // Reduce frequency to avoid flashing/stutter on some devices
-        this.envUpdateInterval = 1; // update environment every 1 in-game hour
+        // We will generate the environment map once at init to avoid flashing
+        this.envUpdateInterval = Infinity;
+
+        // Set a stable background color to match fog (helps visibility if sky fails to render)
+        this.scene.background = new THREE.Color(0x87CEEB);
+        this.renderer.setClearColor(0x87CEEB, 1);
+
         this.pmremGen = new THREE.PMREMGenerator(this.renderer);
+        this.currentEnvTarget = null;
         
         this.createLights();
         this.createSky();
         this.updateLighting(true);
+        // Bake a single environment map once to avoid GPU thrash/flicker
+        this.bakeEnvironment();
     }
     
     createLights() {
@@ -96,7 +104,7 @@ export class LightingSystem {
     }
     
     update(deltaTime) {
-        // Update time of day
+        // Update time of day (lights, sky uniforms, fog), but do NOT rebake env to avoid flashing
         this.timeOfDay += (24 / this.dayDuration) * deltaTime;
         if (this.timeOfDay >= 24) this.timeOfDay -= 24;
         
@@ -133,15 +141,19 @@ export class LightingSystem {
             hemiSky.set(0xb1e1ff);
             hemiGround.set(0x3d2f1b);
             fogNear = 60; fogFar = 260;
+            // Keep background bright during day
+            this.scene.background.setHex(0x87CEEB);
         } else {
             // Nighttime
-            intensity = 0.15;
+            intensity = 0.2; // slightly brighter for visibility
             color = new THREE.Color(0x9bb3ff);
-            ambientIntensity = 0.12;
+            ambientIntensity = 0.18; // slightly brighter for visibility
             ambientColor = new THREE.Color(0x0b1a3a);
             hemiSky.set(0x2a3b5f);
             hemiGround.set(0x0d0a07);
             fogNear = 40; fogFar = 180;
+            // Dark blue background at night
+            this.scene.background.setHex(0x191970);
         }
         
         this.directionalLight.intensity = intensity;
@@ -162,25 +174,27 @@ export class LightingSystem {
             this.scene.fog.far = fogFar;
         }
         
-        // Update procedural sky sun position and environment
+        // Update procedural sky sun position (no env rebake here)
         if (this.sky) {
-            // Convert time to sun elevation and azimuth
-            const elevation = THREE.MathUtils.clamp(sunHeight * 90, -10, 88); // degrees
-            const azimuth = ((sunDistance + 1) * 0.5) * 360; // degrees
+            const elevation = THREE.MathUtils.clamp(sunHeight * 90, -10, 88);
+            const azimuth = ((sunDistance + 1) * 0.5) * 360;
             const phi = THREE.MathUtils.degToRad(90 - elevation);
             const theta = THREE.MathUtils.degToRad(azimuth);
             const sun = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
             this.sky.material.uniforms['sunPosition'].value.copy(sun);
-            
-            // Refresh environment map less frequently to avoid flashing on some GPUs
-            if (forceEnvUpdate || Math.abs(hour - this.lastEnvUpdate) >= this.envUpdateInterval) {
-                const renderTarget = this.pmremGen.fromScene(this.sky);
-                this.scene.environment = renderTarget.texture;
-                this.lastEnvUpdate = hour;
-                // Dispose old target on next tick to avoid leaks
-                setTimeout(() => renderTarget.dispose(), 0);
-            }
         }
+    }
+
+    bakeEnvironment() {
+        if (!this.sky) return;
+        // Dispose previous target if any
+        if (this.currentEnvTarget) {
+            this.currentEnvTarget.dispose();
+            this.currentEnvTarget = null;
+        }
+        // Create a new PMREM from the sky and KEEP it (do not dispose immediately)
+        this.currentEnvTarget = this.pmremGen.fromScene(this.sky);
+        this.scene.environment = this.currentEnvTarget.texture;
     }
     
     animateMysticalLights(deltaTime) {

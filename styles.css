@@ -216,12 +216,17 @@ body {
     width: min(28vw, 260px);
     height: auto;
     z-index: 11;
-    pointer-events: none;
+    pointer-events: auto;
     transform-origin: 80% 90%;
     transform: translate(0, 0) rotate(0deg);
     filter: drop-shadow(0 6px 10px rgba(0,0,0,0.4));
     opacity: 0.98;
     transition: opacity 0.2s ease;
+    cursor: grab;
+}
+
+#handSword.dragging {
+    cursor: grabbing;
 }
 
 @media (max-width: 768px) {

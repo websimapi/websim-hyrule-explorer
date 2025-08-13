@@ -18,6 +18,15 @@ class Game {
         this.swordEl = null;
         this.lastCamQuat = new THREE.Quaternion();
         this.swordBobTime = 0;
+
+        // New: sword resting pose and drag state
+        this.swordBase = { tx: -18, ty: -6, rz: -12 }; // push towards screen center and tilt forward a bit
+        this.swordDrag = { dx: 0, dy: 0, dr: 0, isDragging: false };
+        this.swordDragInternal = {
+            startX: 0, startY: 0,
+            lastX: 0, lastY: 0,
+            maxRadius: 120
+        };
         
         this.init();
     }
@@ -43,10 +52,73 @@ class Game {
         // Cache sword element after DOM is ready
         this.swordEl = document.getElementById('handSword');
         this.lastCamQuat.copy(this.camera.quaternion);
+        this.setupSwordInput();
 
         this.animate();
         
         this.hideLoadingScreen();
+    }
+
+    setupSwordInput() {
+        if (!this.swordEl) return;
+
+        // Prevent gestures from bubbling to the canvas/pointer lock
+        const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+        
+        const onPointerDown = (e) => {
+            stop(e);
+            this.swordDrag.isDragging = true;
+            this.swordEl.setPointerCapture?.(e.pointerId);
+            this.swordEl.classList.add('dragging');
+            this.swordEl.style.transition = 'none';
+            const x = e.clientX ?? (e.touches?.[0]?.clientX || 0);
+            const y = e.clientY ?? (e.touches?.[0]?.clientY || 0);
+            this.swordDragInternal.startX = this.swordDragInternal.lastX = x;
+            this.swordDragInternal.startY = this.swordDragInternal.lastY = y;
+        };
+
+        const onPointerMove = (e) => {
+            if (!this.swordDrag.isDragging) return;
+            stop(e);
+            const x = e.clientX ?? (e.touches?.[0]?.clientX || 0);
+            const y = e.clientY ?? (e.touches?.[0]?.clientY || 0);
+
+            const dx = x - this.swordDragInternal.startX;
+            const dy = y - this.swordDragInternal.startY;
+
+            // Clamp drag radius
+            const r = Math.hypot(dx, dy);
+            const maxR = this.swordDragInternal.maxRadius;
+            let ndx = dx, ndy = dy;
+            if (r > maxR) {
+                const s = maxR / r;
+                ndx *= s; ndy *= s;
+            }
+
+            // Map drag to rotation a bit (horizontal drag twists wrist)
+            const dr = THREE.MathUtils.clamp(ndx * 0.08, -18, 18);
+
+            this.swordDrag.dx = ndx;
+            this.swordDrag.dy = ndy;
+            this.swordDrag.dr = dr;
+
+            this.swordDragInternal.lastX = x;
+            this.swordDragInternal.lastY = y;
+        };
+
+        const onPointerUp = (e) => {
+            if (!this.swordDrag.isDragging) return;
+            stop(e);
+            this.swordDrag.isDragging = false;
+            this.swordEl.classList.remove('dragging');
+            // Let update loop spring it back; keep transition none for responsive feel
+        };
+
+        // Pointer events (covers mouse + touch on modern browsers)
+        this.swordEl.addEventListener('pointerdown', onPointerDown, { passive: false });
+        window.addEventListener('pointermove', onPointerMove, { passive: false });
+        window.addEventListener('pointerup', onPointerUp, { passive: false });
+        window.addEventListener('pointercancel', onPointerUp, { passive: false });
     }
     
     async loadGame() {
@@ -188,6 +260,14 @@ class Game {
     updateSwordOverlay(dt) {
         if (!this.swordEl) return;
 
+        // If not dragging, spring the offsets back to rest
+        if (!this.swordDrag.isDragging) {
+            const k = 10; // spring strength
+            this.swordDrag.dx = THREE.MathUtils.damp(this.swordDrag.dx, 0, k, dt);
+            this.swordDrag.dy = THREE.MathUtils.damp(this.swordDrag.dy, 0, k, dt);
+            this.swordDrag.dr = THREE.MathUtils.damp(this.swordDrag.dr, 0, k, dt);
+        }
+
         // Movement bobbing based on horizontal speed
         const vx = this.player.velocity.x;
         const vz = this.player.velocity.z;
@@ -198,12 +278,13 @@ class Game {
         const moveAmt = THREE.MathUtils.clamp(speed / this.player.speed, 0, 1);
         this.swordBobTime += dt * bobFreq * (0.25 + 0.75 * moveAmt);
 
-        // Bob amplitudes
-        const bobX = Math.sin(this.swordBobTime) * 6 * moveAmt;   // px
-        const bobY = Math.abs(Math.cos(this.swordBobTime * 0.9)) * 10 * moveAmt; // px
-        const rotZ = Math.sin(this.swordBobTime * 0.8) * 4 * moveAmt; // deg
+        // Bob amplitudes (reduced while dragging)
+        const dragFactor = this.swordDrag.isDragging ? 0.2 : 1.0;
+        const bobX = Math.sin(this.swordBobTime) * 6 * moveAmt * dragFactor;   // px
+        const bobY = Math.abs(Math.cos(this.swordBobTime * 0.9)) * 10 * moveAmt * dragFactor; // px
+        const rotZ = Math.sin(this.swordBobTime * 0.8) * 4 * moveAmt * dragFactor; // deg
 
-        // Camera sway based on rotation delta
+        // Camera sway based on rotation delta (reduced while dragging)
         const current = this.camera.quaternion.clone();
         const deltaQ = current.clone().multiply(this.lastCamQuat.clone().invert());
         const e = new THREE.Euler().setFromQuaternion(deltaQ, 'YXZ');
@@ -212,17 +293,19 @@ class Game {
         const yawDeg = THREE.MathUtils.radToDeg(e.y);   // left/right turn
         const pitchDeg = THREE.MathUtils.radToDeg(e.x); // up/down look
 
-        const swayX = THREE.MathUtils.clamp(-yawDeg * 0.6, -14, 14);
-        const swayY = THREE.MathUtils.clamp(pitchDeg * 0.5, -10, 10);
-        const swayR = THREE.MathUtils.clamp(-yawDeg * 0.5, -10, 10);
+        const swayFactor = this.swordDrag.isDragging ? 0.3 : 1.0;
+        const swayX = THREE.MathUtils.clamp(-yawDeg * 0.6, -14, 14) * swayFactor;
+        const swayY = THREE.MathUtils.clamp(pitchDeg * 0.5, -10, 10) * swayFactor;
+        const swayR = THREE.MathUtils.clamp(-yawDeg * 0.5, -10, 10) * swayFactor;
 
-        // Idle breathing when not moving
+        // Idle breathing when not moving (disabled while dragging)
         const t = performance.now() * 0.001;
-        const idleY = Math.sin(t * 1.5) * 2;
+        const idleY = this.swordDrag.isDragging ? 0 : Math.sin(t * 1.5) * 2;
 
-        const tx = bobX + swayX;
-        const ty = (moveAmt > 0.02 ? bobY : idleY) + swayY;
-        const rz = rotZ + swayR;
+        // Compose final transform
+        const tx = this.swordBase.tx + bobX + swayX + this.swordDrag.dx;
+        const ty = this.swordBase.ty + (moveAmt > 0.02 ? bobY : idleY) + swayY + this.swordDrag.dy;
+        const rz = this.swordBase.rz + rotZ + swayR + this.swordDrag.dr;
 
         this.swordEl.style.transform = `translate(${tx}px, ${ty}px) rotate(${rz}deg)`;
         this.swordEl.style.opacity = 0.98;

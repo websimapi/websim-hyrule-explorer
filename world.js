@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import SimplexNoise from 'simplex-noise';
+import { createNoise2D } from 'simplex-noise';
 
 export class World {
     constructor(scene) {
@@ -16,8 +16,26 @@ export class World {
         this.pondRadius = 16;
         this.pondDepth = 3;
 
-        // Noise
-        this.noise = new SimplexNoise('hyrule-seed-001');
+        // Seeded noise (simple, deterministic PRNG)
+        const seed = 'hyrule-seed-001';
+        const xfnv1a = (str) => {
+            let h = 2166136261 >>> 0;
+            for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return h >>> 0;
+        };
+        const mulberry32 = (a) => {
+            return function() {
+                let t = a += 0x6D2B79F5;
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        };
+        const prng = mulberry32(xfnv1a(seed));
+        this.noise2D = createNoise2D(prng);
 
         // Preload textures
         this.textures = {};
@@ -55,7 +73,7 @@ export class World {
         let amp = 1;
         let freq = 1.2;
         for (let o = 0; o < 5; o++) {
-            e += amp * this.noise.noise2D(nx * freq, nz * freq);
+            e += amp * this.noise2D(nx * freq, nz * freq);
             amp *= 0.5;
             freq *= 2.0;
         }

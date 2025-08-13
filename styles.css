@@ -209,6 +209,21 @@ body {
     transition: width 0.3s ease;
 }
 
+#handSword {
+    position: absolute;
+    right: 2.2vw;
+    bottom: 2vh;
+    width: min(28vw, 260px);
+    height: auto;
+    z-index: 11;
+    pointer-events: none;
+    transform-origin: 80% 90%;
+    transform: translate(0, 0) rotate(0deg);
+    filter: drop-shadow(0 6px 10px rgba(0,0,0,0.4));
+    opacity: 0.98;
+    transition: opacity 0.2s ease;
+}
+
 @media (max-width: 768px) {
     #mobileControls {
         display: block;
@@ -226,6 +241,12 @@ body {
         height: 80px;
         top: 10px;
         right: 10px;
+    }
+    
+    #handSword {
+        right: 3vw;
+        bottom: 4vh;
+        width: min(38vw, 240px);
     }
 }
 

@@ -13,6 +13,11 @@ class Game {
         
         this.isLoading = true;
         this.loadingProgress = 0;
+
+        // Sword overlay refs/state
+        this.swordEl = null;
+        this.lastCamQuat = new THREE.Quaternion();
+        this.swordBobTime = 0;
         
         this.init();
     }
@@ -34,6 +39,11 @@ class Game {
         await this.loadGame();
         
         this.setupEventListeners();
+
+        // Cache sword element after DOM is ready
+        this.swordEl = document.getElementById('handSword');
+        this.lastCamQuat.copy(this.camera.quaternion);
+
         this.animate();
         
         this.hideLoadingScreen();
@@ -160,17 +170,62 @@ class Game {
         
         const deltaTime = Math.min(0.05, this.clock.getDelta());
         
-        // Apply mobile inputs BEFORE player update so the latest camera yaw and movement
-        // affect this frame's movement direction. This fixes "left analog while rotating" issues.
+        // Apply mobile inputs BEFORE player update
         this.mobileControls.update(deltaTime);
 
-        // Now update player using inputs already applied
+        // Update player and world
         this.player.update(deltaTime);
-
         this.lightingSystem.update(deltaTime);
         this.world.update(deltaTime, this.player.getPosition());
         
+        // UI updates
         this.updateUI();
+
+        // Animate first-person sword overlay
+        this.updateSwordOverlay(deltaTime);
+    }
+
+    updateSwordOverlay(dt) {
+        if (!this.swordEl) return;
+
+        // Movement bobbing based on horizontal speed
+        const vx = this.player.velocity.x;
+        const vz = this.player.velocity.z;
+        const speed = Math.hypot(vx, vz);
+
+        // Advance bob timer when moving
+        const bobFreq = 8.0; // Hz
+        const moveAmt = THREE.MathUtils.clamp(speed / this.player.speed, 0, 1);
+        this.swordBobTime += dt * bobFreq * (0.25 + 0.75 * moveAmt);
+
+        // Bob amplitudes
+        const bobX = Math.sin(this.swordBobTime) * 6 * moveAmt;   // px
+        const bobY = Math.abs(Math.cos(this.swordBobTime * 0.9)) * 10 * moveAmt; // px
+        const rotZ = Math.sin(this.swordBobTime * 0.8) * 4 * moveAmt; // deg
+
+        // Camera sway based on rotation delta
+        const current = this.camera.quaternion.clone();
+        const deltaQ = current.clone().multiply(this.lastCamQuat.clone().invert());
+        const e = new THREE.Euler().setFromQuaternion(deltaQ, 'YXZ');
+        this.lastCamQuat.copy(current);
+
+        const yawDeg = THREE.MathUtils.radToDeg(e.y);   // left/right turn
+        const pitchDeg = THREE.MathUtils.radToDeg(e.x); // up/down look
+
+        const swayX = THREE.MathUtils.clamp(-yawDeg * 0.6, -14, 14);
+        const swayY = THREE.MathUtils.clamp(pitchDeg * 0.5, -10, 10);
+        const swayR = THREE.MathUtils.clamp(-yawDeg * 0.5, -10, 10);
+
+        // Idle breathing when not moving
+        const t = performance.now() * 0.001;
+        const idleY = Math.sin(t * 1.5) * 2;
+
+        const tx = bobX + swayX;
+        const ty = (moveAmt > 0.02 ? bobY : idleY) + swayY;
+        const rz = rotZ + swayR;
+
+        this.swordEl.style.transform = `translate(${tx}px, ${ty}px) rotate(${rz}deg)`;
+        this.swordEl.style.opacity = 0.98;
     }
     
     updateUI() {

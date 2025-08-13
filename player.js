@@ -79,7 +79,8 @@ export class Player {
     }
     
     handleMouseMove(event) {
-        if (document.pointerLockElement === document.body) {
+        // Respond to movement while any element is pointer-locked (we request lock on the canvas)
+        if (document.pointerLockElement) {
             this.euler.setFromQuaternion(this.camera.quaternion);
             
             this.euler.y -= event.movementX * this.mouseSensitivity;

@@ -25,6 +25,7 @@ class Game {
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.1;
+        this.renderer.physicallyCorrectLights = true;
         
         // Setup scene
         this.scene.fog = new THREE.Fog(0x87CEEB, 50, 220);
@@ -41,7 +42,7 @@ class Game {
     async loadGame() {
         // Initialize lighting
         this.updateLoadingProgress(10, "Initializing lighting...");
-        this.lightingSystem = new LightingSystem(this.scene);
+        this.lightingSystem = new LightingSystem(this.scene, this.renderer);
         
         // Initialize world
         this.updateLoadingProgress(35, "Generating world...");

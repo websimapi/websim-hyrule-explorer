@@ -76,6 +76,9 @@ export class MobileControls {
         // Apply movement input
         if (Math.abs(this.movementInput.x) > 0.1 || Math.abs(this.movementInput.z) > 0.1) {
             this.player.setMovementDirection(this.movementInput.x, this.movementInput.z);
+        } else {
+            // Prevent drift when joysticks are centered
+            this.player.setMovementDirection(0, 0);
         }
         
         // Apply camera input
@@ -84,4 +87,3 @@ export class MobileControls {
         }
     }
 }
-

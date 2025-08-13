@@ -1,21 +1,32 @@
 import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
 
 export class LightingSystem {
-    constructor(scene) {
+    constructor(scene, renderer) {
         this.scene = scene;
+        this.renderer = renderer;
         this.timeOfDay = 12; // Start at noon
         this.dayDuration = 120; // 2 minutes per day
+        this.lastEnvUpdate = -Infinity;
+        this.envUpdateInterval = 0.25; // update environment every quarter "hour"
+        this.pmremGen = new THREE.PMREMGenerator(this.renderer);
         
         this.createLights();
+        this.createSky();
+        this.updateLighting(true);
     }
     
     createLights() {
         // Ambient light
-        this.ambientLight = new THREE.AmbientLight(0x404040, 0.3);
+        this.ambientLight = new THREE.AmbientLight(0x404040, 0.25);
         this.scene.add(this.ambientLight);
         
+        // Hemisphere light for natural sky/ground bounce
+        this.hemisphereLight = new THREE.HemisphereLight(0xb1e1ff, 0x3d2f1b, 0.45);
+        this.scene.add(this.hemisphereLight);
+        
         // Directional light (sun)
-        this.directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        this.directionalLight = new THREE.DirectionalLight(0xffffff, 1.15);
         this.directionalLight.position.set(50, 50, 0);
         this.directionalLight.castShadow = true;
         
@@ -36,7 +47,19 @@ export class LightingSystem {
         this.createAtmosphericLights();
         
         // Initial setup
-        this.updateLighting();
+        this.updateLighting(true);
+    }
+    
+    createSky() {
+        this.sky = new Sky();
+        this.sky.scale.setScalar(450000);
+        this.scene.add(this.sky);
+        
+        // Default sky params
+        this.sky.material.uniforms['turbidity'].value = 8;
+        this.sky.material.uniforms['rayleigh'].value = 2.5;
+        this.sky.material.uniforms['mieCoefficient'].value = 0.005;
+        this.sky.material.uniforms['mieDirectionalG'].value = 0.8;
     }
     
     createAtmosphericLights() {
@@ -76,7 +99,7 @@ export class LightingSystem {
         this.animateMysticalLights(deltaTime);
     }
     
-    updateLighting() {
+    updateLighting(forceEnvUpdate = false) {
         const hour = this.timeOfDay;
         
         // Calculate sun position
@@ -92,6 +115,8 @@ export class LightingSystem {
         
         // Update light intensity and color based on time
         let intensity, color, ambientIntensity, ambientColor;
+        let hemiSky = new THREE.Color(), hemiGround = new THREE.Color();
+        let fogNear = 50, fogFar = 220;
         
         if (hour >= 6 && hour <= 18) {
             // Daytime
@@ -100,24 +125,56 @@ export class LightingSystem {
             color = new THREE.Color().setHSL(0.1, 0.1, 1);
             ambientIntensity = 0.3 + 0.2 * Math.sin(dayProgress * Math.PI);
             ambientColor = new THREE.Color(0x87CEEB);
+            hemiSky.set(0xb1e1ff);
+            hemiGround.set(0x3d2f1b);
+            fogNear = 60; fogFar = 260;
         } else {
             // Nighttime
-            intensity = 0.1;
-            color = new THREE.Color(0x4169E1);
-            ambientIntensity = 0.1;
-            ambientColor = new THREE.Color(0x191970);
+            intensity = 0.15;
+            color = new THREE.Color(0x9bb3ff);
+            ambientIntensity = 0.12;
+            ambientColor = new THREE.Color(0x0b1a3a);
+            hemiSky.set(0x2a3b5f);
+            hemiGround.set(0x0d0a07);
+            fogNear = 40; fogFar = 180;
         }
         
         this.directionalLight.intensity = intensity;
         this.directionalLight.color = color;
         this.ambientLight.intensity = ambientIntensity;
         this.ambientLight.color = ambientColor;
+        this.hemisphereLight.color.copy(hemiSky);
+        this.hemisphereLight.groundColor.copy(hemiGround);
         
         // Update fog
-        if (hour >= 6 && hour <= 18) {
-            this.scene.fog.color.setHex(0x87CEEB);
-        } else {
-            this.scene.fog.color.setHex(0x191970);
+        if (this.scene.fog) {
+            if (hour >= 6 && hour <= 18) {
+                this.scene.fog.color.setHex(0x87CEEB);
+            } else {
+                this.scene.fog.color.setHex(0x191970);
+            }
+            this.scene.fog.near = fogNear;
+            this.scene.fog.far = fogFar;
+        }
+        
+        // Update procedural sky sun position and environment
+        if (this.sky) {
+            // Convert time to sun elevation and azimuth
+            const elevation = THREE.MathUtils.clamp(sunHeight * 90, -10, 88); // degrees
+            const azimuth = ((sunDistance + 1) * 0.5) * 360; // degrees
+            const phi = THREE.MathUtils.degToRad(90 - elevation);
+            const theta = THREE.MathUtils.degToRad(azimuth);
+            const sun = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+            this.sky.material.uniforms['sunPosition'].value.copy(sun);
+            
+            // Refresh environment map occasionally (costly)
+            if (forceEnvUpdate || Math.abs(hour - this.lastEnvUpdate) >= this.envUpdateInterval) {
+                const renderTarget = this.pmremGen.fromScene(this.sky);
+                this.scene.environment = renderTarget.texture;
+                this.lastEnvUpdate = hour;
+                // Dispose old target on next tick to avoid leaks
+                setTimeout(() => renderTarget.dispose(), 0);
+            }
         }
     }
     
@@ -137,4 +194,3 @@ export class LightingSystem {
         });
     }
 }
-

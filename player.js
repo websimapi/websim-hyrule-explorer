@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 
 export class Player {
-    constructor(scene, camera) {
+    constructor(scene, camera, getHeightAt = null) {
         this.scene = scene;
         this.camera = camera;
+        this.getHeightAt = getHeightAt;
         
         this.position = new THREE.Vector3();
         this.velocity = new THREE.Vector3();
@@ -78,7 +79,7 @@ export class Player {
     }
     
     handleMouseMove(event) {
-        if (document.pointerLockElement === this.camera.domElement || document.pointerLockElement === document.body) {
+        if (document.pointerLockElement === document.body) {
             this.euler.setFromQuaternion(this.camera.quaternion);
             
             this.euler.y -= event.movementX * this.mouseSensitivity;
@@ -101,11 +102,37 @@ export class Player {
         }, 200);
     }
     
-    checkGrounded() {
+    checkGroundedWithSampler() {
+        if (!this.getHeightAt) return false;
+        const groundY = this.getHeightAt(this.position.x, this.position.z);
+        const desiredY = groundY + this.bodyHeight * 0.5;
+        const dist = this.position.y - desiredY;
+
+        // If we're at or below the ground (with a small tolerance), snap and mark grounded
+        if (dist <= 0.08) {
+            this.isGrounded = true;
+            if (this.velocity.y < 0) this.velocity.y = 0;
+            this.position.y = desiredY;
+            return true;
+        }
+
+        // Close to ground and descending: consider grounded to avoid tunneling
+        if (dist < 0.3 && this.velocity.y <= 0) {
+            this.isGrounded = true;
+            this.position.y = desiredY;
+            this.velocity.y = 0;
+            return true;
+        }
+
+        this.isGrounded = false;
+        return false;
+    }
+
+    checkGroundedWithRay() {
         // Cast a ray from above the player's center downward
         const origin = this.position.clone().add(this.groundCheckOffset);
         this.raycaster.set(origin, new THREE.Vector3(0, -1, 0));
-        this.raycaster.far = this.bodyHeight + 2.0;
+        this.raycaster.far = Math.max(10, this.bodyHeight + 20.0); // ensure we reach sloped/low terrain
         
         // Intersect against all, but ignore the player mesh
         const intersects = this.raycaster.intersectObjects(this.scene.children, true)
@@ -115,9 +142,9 @@ export class Player {
             const hit = intersects[0];
             const groundY = hit.point.y;
             const desiredY = groundY + this.bodyHeight * 0.5;
-            const distanceToGround = (this.position.y - desiredY);
-            // Consider grounded if our bottom is very close to ground
-            if (distanceToGround < 0.08) {
+            const dist = this.position.y - desiredY;
+
+            if (dist <= 0.08) {
                 this.isGrounded = true;
                 if (this.velocity.y < 0) this.velocity.y = 0;
                 this.position.y = desiredY;
@@ -129,13 +156,35 @@ export class Player {
         }
     }
     
+    checkGrounded() {
+        // Prefer deterministic sampler when available
+        if (this.checkGroundedWithSampler()) return;
+        // Fallback to raycast
+        this.checkGroundedWithRay();
+    }
+    
     update(deltaTime) {
         this.handleMovement(deltaTime);
         this.applyGravity(deltaTime);
+
+        // Grounding before integrating too far
         this.checkGrounded();
         
-        // Update positions
+        // Integrate velocity
         this.position.addScaledVector(this.velocity, deltaTime);
+
+        // Clamp to ground after integration to avoid tunneling on steep slopes
+        if (this.getHeightAt) {
+            const groundY = this.getHeightAt(this.position.x, this.position.z);
+            const desiredY = groundY + this.bodyHeight * 0.5;
+            if (this.position.y < desiredY) {
+                this.position.y = desiredY;
+                this.velocity.y = Math.max(0, this.velocity.y);
+                this.isGrounded = true;
+            }
+        }
+
+        // Sync mesh
         this.mesh.position.copy(this.position);
         
         // Camera follows head
@@ -143,10 +192,12 @@ export class Player {
         camPos.y += this.eyeHeight;
         this.camera.position.copy(camPos);
         
-        // Prevent falling through world
-        if (this.position.y < -20) {
-            this.setPosition(0, 8, 0);
+        // Prevent falling through world: reset to local ground instead of a magic number
+        if (this.position.y < -50) {
+            const groundY = this.getHeightAt ? this.getHeightAt(this.position.x, this.position.z) : 0;
+            this.setPosition(this.position.x, groundY + this.bodyHeight * 0.5 + 0.5, this.position.z);
             this.health = Math.max(0, this.health - 10);
+            this.velocity.set(0, 0, 0);
         }
     }
     

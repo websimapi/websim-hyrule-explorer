@@ -112,7 +112,8 @@ export class World {
             color: 0x7ab36b,
             map: this.textures.grass,
             roughness: 1.0,
-            metalness: 0.0
+            metalness: 0.0,
+            side: THREE.DoubleSide // ensure raycast hits regardless of facing
         });
 
         const ground = new THREE.Mesh(groundGeometry, groundMaterial);
@@ -126,8 +127,6 @@ export class World {
 
     // Helper to get world height at arbitrary position (matches rotated plane)
     getHeightAt(x, z) {
-        // Because we constructed terrain from sampleHeight before rotation,
-        // we can reuse the function directly for sampling.
         return this.sampleHeight(x, z);
     }
 

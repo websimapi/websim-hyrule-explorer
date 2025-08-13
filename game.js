@@ -50,8 +50,13 @@ class Game {
         
         // Initialize player
         this.updateLoadingProgress(65, "Creating player...");
-        this.player = new Player(this.scene, this.camera);
-        this.player.setPosition(0, 5, 0);
+        // Pass a ground height sampler to the player for reliable grounding
+        this.player = new Player(this.scene, this.camera, (x, z) => this.world.getHeightAt(x, z));
+        // Start the player safely above the actual terrain height
+        const startX = 0, startZ = 0;
+        const groundY = this.world.getHeightAt(startX, startZ);
+        const startY = groundY + this.player.bodyHeight * 0.5 + 0.2;
+        this.player.setPosition(startX, startY, startZ);
         
         // Initialize mobile controls
         this.updateLoadingProgress(80, "Setting up controls...");

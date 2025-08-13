@@ -23,11 +23,11 @@ class Game {
         this.swordBobTime = 0;
 
         this.swordBase = { // base resting pose in camera-local space
-            px: 0.38,     // right (+x)
-            py: -0.34,    // down (-y)
-            pz: -0.8,     // forward (-z)
+            px: 0.42,     // push slightly more to the right hand side
+            py: -0.36,    // a touch lower
+            pz: -1.3,     // push it further into the scene (away from camera)
             rx: THREE.MathUtils.degToRad(-12),
-            ry: THREE.MathUtils.degToRad(8),
+            ry: THREE.MathUtils.degToRad(38), // rotate ~30 degrees further to the left
             rz: THREE.MathUtils.degToRad(-22),
         };
         this.swordDrag = { dx: 0, dy: 0, dr: 0, isDragging: false };
@@ -125,9 +125,12 @@ class Game {
         // Slight tilt to emulate a right-hand hold (keeps Paper Mario vibe while angled)
         swordRoot.rotation.set(this.swordBase.rx, this.swordBase.ry, this.swordBase.rz);
 
+        // Scale down slightly for better on-screen composition
+        swordRoot.scale.setScalar(0.9);
+
         group.add(swordRoot);
 
-        // Position group in camera-local space (to the right and down, a bit forward)
+        // Position group in camera-local space (to the right and down, a bit further forward)
         group.position.set(this.swordBase.px, this.swordBase.py, this.swordBase.pz);
 
         // Attach to camera and ensure camera is in the scene graph

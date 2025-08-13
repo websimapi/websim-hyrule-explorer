@@ -213,7 +213,7 @@ export class Player {
         // Merge with mobile input (mobileDirection x=right, y=forward)
         if (this.mobileDirection.lengthSq() > 0.0001) {
             input.x += this.mobileDirection.x;
-            input.z -= this.mobileDirection.y; // y forward => -z in camera space
+            input.z += this.mobileDirection.y;
         }
         
         if (input.lengthSq() > 0) {

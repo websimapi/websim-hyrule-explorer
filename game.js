@@ -54,7 +54,7 @@ class Game {
         
         this.setupEventListeners();
 
-        // Create 3D first-person sword
+        // Create 3D first-person "paper" sword using the 2D image
         this.createFirstPersonSword();
         this.lastCamQuat.copy(this.camera.quaternion);
 
@@ -63,94 +63,75 @@ class Game {
     }
 
     createFirstPersonSword() {
+        // Build a flat "paper" card that uses the wooden_sword.png with transparency.
+        // It is attached to the camera so it moves with the view, and it casts proper
+        // shadow silhouettes by using alpha-tested depth and distance materials.
         const group = new THREE.Group();
 
-        // Materials
-        const metal = new THREE.MeshStandardMaterial({
-            color: 0xcad0d8,
-            roughness: 0.25,
-            metalness: 0.9
-        });
-        const guardMetal = new THREE.MeshStandardMaterial({
-            color: 0xb7a15a,
-            roughness: 0.35,
-            metalness: 0.8,
-            emissive: 0x302400,
-            emissiveIntensity: 0.08
-        });
-        const woodTexLoader = new THREE.TextureLoader();
-        const woodTex = woodTexLoader.load('/wood_texture.png');
-        woodTex.colorSpace = THREE.SRGBColorSpace;
-        const wood = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            map: woodTex,
-            roughness: 0.8,
-            metalness: 0.05
-        });
+        const loader = new THREE.TextureLoader();
+        const tex = loader.load('/wooden_sword.png', (t) => {
+            t.colorSpace = THREE.SRGBColorSpace;
+            t.anisotropy = this.renderer?.capabilities.getMaxAnisotropy?.() || 8;
 
-        // Blade (tapered box)
-        const bladeLen = 0.7;
-        const bladeWide = 0.08;
-        const bladeThick = 0.015;
-        const bladeGeo = new THREE.BoxGeometry(bladeWide, bladeThick, bladeLen);
-        // Subtle bevel via scaling front vertices
-        const pos = bladeGeo.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-            const z = pos.getZ(i);
-            if (z > 0) { // tip half
-                const t = (z / (bladeLen * 0.5));
-                const s = THREE.MathUtils.lerp(1, 0.25, t);
-                pos.setX(i, pos.getX(i) * s);
-                pos.setY(i, pos.getY(i) * s);
+            // Adjust plane aspect to match the image once loaded
+            const img = t.image;
+            if (img && img.width && img.height) {
+                const aspect = img.height / img.width; // portrait > 1
+                // Base width ~0.45m so it feels "hand-sized" in first person
+                const baseW = 0.45;
+                const baseH = baseW * aspect;
+                swordPlane.scale.set(baseW, baseH, 1);
             }
-        }
-        pos.needsUpdate = true;
-        bladeGeo.computeVertexNormals();
-        const blade = new THREE.Mesh(bladeGeo, metal);
-        blade.castShadow = true;
-        blade.receiveShadow = false;
-        blade.position.z = -bladeLen * 0.5 - 0.06;
+        });
 
-        // Guard (cross)
-        const guardGeo = new THREE.BoxGeometry(0.25, 0.04, 0.06);
-        const guard = new THREE.Mesh(guardGeo, guardMetal);
-        guard.castShadow = true;
-        guard.position.z = -0.06;
+        // Start with a neutral 1x2 portrait proportion; updated on texture load above
+        const planeGeo = new THREE.PlaneGeometry(1, 2, 1, 1);
 
-        // Handle
-        const handleGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.22, 12);
-        const handle = new THREE.Mesh(handleGeo, wood);
-        handle.castShadow = true;
-        handle.position.z = 0.06;
-        handle.rotation.x = Math.PI / 2;
+        // Use a PBR material so it participates in lights; keep it very matte (paper-like)
+        const paperMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map: tex,
+            transparent: true,
+            alphaTest: 0.2,      // clip fully transparent pixels so shadows match silhouette
+            side: THREE.DoubleSide,
+            metalness: 0.0,
+            roughness: 1.0
+        });
 
-        // Pommel
-        const pommelGeo = new THREE.SphereGeometry(0.04, 12, 12);
-        const pommel = new THREE.Mesh(pommelGeo, guardMetal);
-        pommel.castShadow = true;
-        pommel.position.set(0, 0, 0.16);
+        const swordPlane = new THREE.Mesh(planeGeo, paperMat);
+        swordPlane.castShadow = true;
+        swordPlane.receiveShadow = false;
 
-        // Assemble
+        // Ensure the shadow map respects the cutout alpha (for both directional/spot and point lights)
+        const depthMat = new THREE.MeshDepthMaterial({
+            depthPacking: THREE.RGBADepthPacking,
+            map: tex,
+            alphaTest: 0.2
+        });
+        const distMat = new THREE.MeshDistanceMaterial({
+            map: tex,
+            alphaTest: 0.2
+        });
+        swordPlane.customDepthMaterial = depthMat;
+        swordPlane.customDistanceMaterial = distMat;
+
+        // PlaneGeometry faces +Z; camera looks down -Z. We'll flip it so its front faces the camera.
+        swordPlane.rotation.y = Math.PI;
+
+        // Assemble into a root so we can rotate/offset the "held" pose separately from the group offset
         const swordRoot = new THREE.Group();
-        swordRoot.add(blade, guard, handle, pommel);
+        swordRoot.add(swordPlane);
 
-        // Slight local tilt to match right-hand hold
+        // Slight tilt to emulate a right-hand hold (keeps Paper Mario vibe while angled)
         swordRoot.rotation.set(this.swordBase.rx, this.swordBase.ry, this.swordBase.rz);
 
         group.add(swordRoot);
 
-        // Position group in camera space (to the right and down)
+        // Position group in camera-local space (to the right and down, a bit forward)
         group.position.set(this.swordBase.px, this.swordBase.py, this.swordBase.pz);
 
-        group.traverse(obj => {
-            if (obj.isMesh) {
-                obj.castShadow = true;
-            }
-        });
-
-        // Attach to camera so it moves with view
+        // Attach to camera and ensure camera is in the scene graph
         this.camera.add(group);
-        // Ensure camera is in the scene graph
         this.scene.add(this.camera);
 
         this.fpSword = { group, swordRoot };
